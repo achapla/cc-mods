@@ -1,5 +1,6 @@
 // Every color of the line. Change a value here to change that part's color.
 export const COLORS = {
+  folder: '#73daca',
   user: '#7aa2f7',
   model: '#bb9af7',
   effort: '#7dcfff',

@@ -12,6 +12,8 @@ export type Snapshot = {
 }
 
 export type Identity = {
+  /** The last folder name of the working folder. */
+  folder: string | null
   /** The part of the account's email address before the '@'. */
   user: string | null
   model: string | null

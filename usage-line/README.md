@@ -1,6 +1,6 @@
 # usage-line
 
-Shows my session cost, my context use, and my limits in one line above the prompt.
+Shows the folder I work in, my session cost, my context use, and my limits in one line above the prompt.
 
 ![My usage line above the prompt](../docs/screenshots/usage-line.png)
 
@@ -24,6 +24,7 @@ From left to right:
 
 | Part | Example | Meaning |
 | --- | --- | --- |
+| Folder | `cc-mods` | The last folder name of the working folder. It changes when a command moves to another folder. A name longer than 20 characters is cut |
 | User | `alex` | The part of my account email before the `@` |
 | Model | `opus-5-5` | The model in use |
 | Effort | `medium` | The effort level in use |

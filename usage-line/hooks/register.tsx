@@ -5,7 +5,7 @@ import type { Identity, Limit, Snapshot, Style } from '../types'
 import { COLORS } from './colors'
 import { DEFAULT_STYLE, NAMES, STYLES, styleOf } from './styles'
 
-const NO_IDENTITY: Identity = { user: null, model: null, effort: null }
+const NO_IDENTITY: Identity = { folder: null, user: null, model: null, effort: null }
 
 const latest = atom({ plugin: 'usage-line', key: 'latest' } as const, null)
 const now = atom({ plugin: 'usage-line', key: 'now' } as const, 0)
@@ -31,6 +31,9 @@ const PACE = { slow: 0.66, onTrack: 1, fast: 1.2 }
 const PACE_FROM = 0.1
 
 const EMAIL = /([^\s@<>"']+)@[^\s@<>"']+/
+
+// A longer folder name is cut to this many characters, with '…' at the end.
+const FOLDER_MAX = 20
 
 // From widest to narrowest; the line takes the first that fits.
 const LAYOUTS = [
@@ -160,7 +163,16 @@ const gaugePiecesOf = (gauge: Gauge, layout: Layout, bar: Style): Piece[] => {
   return pieces
 }
 
-// The line as groups of pieces, in a fixed order: user, model, effort, cost, then the gauges.
+// The last folder name of a path, with '\' or '/' between the parts. 'E:\' reads as 'E:'.
+const folderOf = (path: string): string | null => {
+  const name = path.split(/[\\/]+/).filter(part => part !== '').at(-1)
+
+  if (name === undefined) return null
+
+  return name.length > FOLDER_MAX ? `${name.slice(0, FOLDER_MAX - 1)}…` : name
+}
+
+// The line as groups of pieces, in a fixed order: folder, user, model, effort, cost, then the gauges.
 const groupsOf = (
   who: Identity,
   snapshot: Snapshot,
@@ -170,6 +182,7 @@ const groupsOf = (
 ): Piece[][] => {
   const groups: Piece[][] = []
 
+  if (who.folder) groups.push([{ text: who.folder, color: COLORS.folder, isBold: true }])
   if (who.user) groups.push([{ text: who.user, color: COLORS.user }])
   if (who.model) groups.push([{ text: modelNameOf(who.model), color: COLORS.model }])
   if (who.effort) groups.push([{ text: who.effort, color: COLORS.effort }])
@@ -218,6 +231,17 @@ const userOf = async ($: EngineInterface): Promise<string | null> => {
   }
 }
 
+// The working folder can change during a session, for example after a cd in a command.
+const locate = async ($: EngineInterface): Promise<void> => {
+  try {
+    const folder = folderOf(await $.session.cwd())
+
+    if (folder !== null) await change($, { folder })
+  } catch {
+    // No working folder is known, so the line shows none.
+  }
+}
+
 const identify = async ($: EngineInterface): Promise<void> => {
   const settings = await $.settings.read()
   const effort = settings.effortLevel
@@ -241,6 +265,7 @@ export const register: Register = on => {
     const result = await next(e)
     await record($, await $.session.usage())
     await identify($)
+    await locate($)
 
     const saved = styleOf(await $.store.get(STYLE_KEY))
     if (saved !== null) await update($, style, () => saved)
@@ -295,6 +320,14 @@ export const register: Register = on => {
     }
 
     return yield* next(e)
+  })
+
+  // A command can change the working folder, so it is read again after each tool call.
+  on('tool.call', async ($, e, next) => {
+    const result = await next(e)
+    await locate($)
+
+    return result
   })
 
   // The first message's context names the account's email, when the config file did not.

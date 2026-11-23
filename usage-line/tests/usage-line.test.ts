@@ -246,3 +246,58 @@ test('uses the saved style when a session starts', async ($, on) => {
 
   expect(await lineOf($, 120)).toBe('opus-5-5 · $0.00 · ███░░░░░░░ 38%')
 })
+
+const startIn = async ($: Engine, on: Parameters<Parameters<typeof test>[1]>[1], cwd: string) => {
+  const place = { cwd }
+  mock.clock(on, { now: NOW })
+  mock.env(on, {})
+  mock.store(on, {})
+  on('session.start', (_$, e) => ({ cwd: e.cwd }))
+  on('session.cwd', () => ({ value: place.cwd }))
+  on('tool.call', () => ({ result: 'done' }))
+  on('session.usage', () => ({
+    value: { startedAt: NOW, context: { window: 200_000 }, rateLimits: [], cost: { usd: 0 } },
+  }))
+  on('session.model', () => ({ value: 'claude-opus-5-5' }))
+  on('settings.read', () => ({ value: {} }))
+
+  await $.session.start({ cwd, surface: 'terminal', isInteractive: true })
+
+  return place
+}
+
+test('shows the last folder name of the working folder first, in its own color', async ($, on) => {
+  await startIn($, on, 'E:\\Work\\cc-mods')
+
+  expect(await lineOf($, 120)).toBe('cc-mods · opus-5-5 · $0.00')
+
+  const ui = await $.ui.mount({ ...bandOf(120), surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: 'cc-mods' }))?.props.color).toBe(COLORS.folder)
+  await ui.unmount()
+})
+
+test('reads a Unix path, a path that ends with a slash, and a drive root', async ($, on) => {
+  const place = await startIn($, on, '/home/sam/project/')
+
+  expect(await lineOf($, 120)).toBe('project · opus-5-5 · $0.00')
+
+  place.cwd = 'E:\\'
+  await $.tool.call({ tool: 'Bash', input: { command: 'cd E:\\' } })
+
+  expect(await lineOf($, 120)).toBe('E: · opus-5-5 · $0.00')
+})
+
+test('cuts a long folder name', async ($, on) => {
+  await startIn($, on, '/work/a-very-long-folder-name-for-tests')
+
+  expect(await lineOf($, 120)).toBe('a-very-long-folder-… · opus-5-5 · $0.00')
+})
+
+test('shows the new folder after a tool call changes the working folder', async ($, on) => {
+  const place = await startIn($, on, 'E:\\Work\\cc-mods')
+
+  place.cwd = 'E:\\Work\\cc-mods\\usage-line'
+  await $.tool.call({ tool: 'Bash', input: { command: 'cd usage-line' } })
+
+  expect(await lineOf($, 120)).toBe('usage-line · opus-5-5 · $0.00')
+})
