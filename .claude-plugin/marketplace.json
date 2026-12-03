@@ -34,6 +34,11 @@
       "description": "Asks you before any command that would stop a running process."
     },
     {
+      "name": "open-sessions",
+      "source": "./open-sessions",
+      "description": "Keeps a list of the sessions that did not close, for example after the PC crashed, with the command to open each one again."
+    },
+    {
       "name": "pnpm-only",
       "source": "./pnpm-only",
       "description": "Blocks npm and npx commands and tells Claude the pnpm command to use instead."

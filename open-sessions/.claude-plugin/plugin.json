@@ -1,0 +1,6 @@
+{
+  "name": "open-sessions",
+  "version": "0.1.0",
+  "description": "Keeps a list of the sessions that did not close, for example after the PC crashed, with the command to open each one again.",
+  "author": { "name": "Anand Chapla", "email": "anand.chapla@yahoo.com" }
+}
