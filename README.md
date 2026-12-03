@@ -22,13 +22,14 @@ works alone, so take only what you like.
 | [pnpm-only](pnpm-only) | I use only `pnpm`, so `npm` and `npx` are blocked |
 | [prompt-snippets](prompt-snippets) | I type the same instructions often, so `;plan` writes them for me |
 | [done-sound](done-sound) | I look away during long turns, so a sound tells me when Claude is done or waits for me |
+| [argue](argue) | Claude often adds more than I asked for, so I ask a side chat what is not needed |
 | [mod-lab](mod-lab) | I use it to learn what a mod can do, and to try the mod API |
 
 ## Will a mod be useful to you?
 
 My honest guess:
 
-- **Useful to most people**: `usage-line`, `danger-check`, `prompt-snippets`.
+- **Useful to most people**: `usage-line`, `danger-check`, `prompt-snippets`, `argue`.
 - **Only if you have the same rule as I do**: `pnpm-only`, `no-new-branch`, `no-process-kill`.
   If you use npm, or you like Claude to create branches, these will only be in your way.
 - **A matter of taste**: `done-sound`. The sounds are the ones I find funny.
@@ -137,6 +138,15 @@ waits for my answer. With `/sounds` I choose the sounds of each moment.
 ![The /sounds command](docs/screenshots/done-sound.png)
 
 [More about done-sound](done-sound)
+
+## argue
+
+I type `/argue`, and a side chat argues with Claude's last response. Each project says in
+`.claude/argue.md` how it must judge, for example "walk through the flow and name each state
+that is not needed". The side chat reads the whole main conversation, but its answers are not
+added to it. With `/argue send` I put an answer in my prompt box.
+
+[More about argue](argue)
 
 ## mod-lab
 

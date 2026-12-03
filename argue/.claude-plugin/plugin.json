@@ -1,0 +1,7 @@
+{
+  "name": "argue",
+  "version": "0.1.0",
+  "description": "A side chat that argues with Claude's last response, by the rules you write for each project. Nothing of it is added to the main conversation.",
+  "author": { "name": "Anand Chapla", "email": "anand.chapla@yahoo.com" },
+  "types": "./types/index.d.ts"
+}

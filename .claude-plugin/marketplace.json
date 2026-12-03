@@ -4,6 +4,11 @@
   "metadata": { "description": "Small mods for Claude Code." },
   "plugins": [
     {
+      "name": "argue",
+      "source": "./argue",
+      "description": "A side chat that argues with Claude's last response, by the rules you write for each project. Nothing of it is added to the main conversation."
+    },
+    {
       "name": "danger-check",
       "source": "./danger-check",
       "description": "Asks you before a command that can destroy work, such as rm -rf, git reset --hard or git push --force."
