@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, SessionUsage } from 'claude-code'
+import type { EngineInterface, Register, SessionUsage, TurnStepResult } from 'claude-code'
 
-import type { Identity, Limit, Snapshot, Style } from '../types'
+import type { Cache, Identity, Limit, Snapshot, Style } from '../types'
 import { COLORS } from './colors'
 import { DEFAULT_STYLE, NAMES, STYLES, styleOf } from './styles'
 
@@ -11,6 +11,7 @@ const latest = atom({ plugin: 'usage-line', key: 'latest' } as const, null)
 const now = atom({ plugin: 'usage-line', key: 'now' } as const, 0)
 const identity = atom({ plugin: 'usage-line', key: 'identity' } as const, NO_IDENTITY)
 const style = atom({ plugin: 'usage-line', key: 'style' } as const, DEFAULT_STYLE)
+const cache = atom({ plugin: 'usage-line', key: 'cache' } as const, null)
 
 // The store key of the style the person chose with /usage-style.
 const STYLE_KEY = 'style'
@@ -19,6 +20,25 @@ const ORDER = ['five_hour', 'seven_day', 'spend_limit']
 const SEPARATOR = ' · '
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
+
+// How often the line is drawn again while no turn runs: often enough for a 5-minute cache.
+const TICK = 15_000
+
+// How long the prompt cache keeps what a request wrote.
+const CACHE_TTL = { short: 5 * MINUTE, long: HOUR }
+
+// The cache time is orange in the last fifth of its lifetime.
+const CACHE_LOW = 0.2
+
+// A pie that empties as the cache time runs out: the first whose share of the lifetime is
+// below what is left. An expired cache is an empty circle.
+const PIES = [
+  { above: 0.75, pie: '●' },
+  { above: 0.5, pie: '◕' },
+  { above: 0.25, pie: '◑' },
+  { above: 0, pie: '◔' },
+] as const
+const PIE_EMPTY = '○'
 
 // How long each limit window is. A kind that is not here gets no pace.
 const WINDOWS: Record<string, number> = { five_hour: 5 * HOUR, seven_day: 168 * HOUR }
@@ -37,12 +57,12 @@ const FOLDER_MAX = 20
 
 // From widest to narrowest; the line takes the first that fits.
 const LAYOUTS = [
-  { cells: 10, hasResets: true, hasPace: true, hasFullIn: true },
-  { cells: 10, hasResets: true, hasPace: true, hasFullIn: false },
-  { cells: 5, hasResets: true, hasPace: true, hasFullIn: false },
-  { cells: 5, hasResets: true, hasPace: false, hasFullIn: false },
-  { cells: 5, hasResets: false, hasPace: false, hasFullIn: false },
-  { cells: 0, hasResets: false, hasPace: false, hasFullIn: false },
+  { cells: 10, hasResets: true, hasPace: true, hasFullIn: true, hasCache: true },
+  { cells: 10, hasResets: true, hasPace: true, hasFullIn: false, hasCache: true },
+  { cells: 5, hasResets: true, hasPace: true, hasFullIn: false, hasCache: true },
+  { cells: 5, hasResets: true, hasPace: false, hasFullIn: false, hasCache: true },
+  { cells: 5, hasResets: false, hasPace: false, hasFullIn: false, hasCache: false },
+  { cells: 0, hasResets: false, hasPace: false, hasFullIn: false, hasCache: false },
 ] as const
 
 type Layout = (typeof LAYOUTS)[number]
@@ -50,6 +70,7 @@ type Piece = { text: string; color?: string; isBold?: boolean }
 // fullIn is how long until the limit is reached, given only when the pace is too fast.
 type Gauge = { percent: number; reset?: string; pace?: number; fullIn?: string }
 type Figures = Pick<SessionUsage, 'context' | 'rateLimits' | 'cost'>
+type Usage = NonNullable<TurnStepResult['usage']>
 
 const snapshotOf = (figures: Figures): Snapshot => ({
   costUsd: figures.cost?.usd ?? null,
@@ -87,6 +108,33 @@ const durationOf = (ms: number): string => {
   if (hours > 0) return `${hours}h ${minutes % 60}m`
 
   return `${minutes}m`
+}
+
+// The lifetime of what a response wrote to the cache. A response that only read the cache
+// renews the lifetime of the last write. Null when the response did not use the cache.
+const ttlOf = (usage: Usage, previous: number | undefined): number | null => {
+  if ((usage.ephemeral_1h_input_tokens ?? 0) > 0) return CACHE_TTL.long
+  if ((usage.ephemeral_5m_input_tokens ?? 0) > 0) return CACHE_TTL.short
+  // A write that does not name its lifetime counts as five minutes, as /cost counts it.
+  if (usage.cache_creation_input_tokens > 0) return CACHE_TTL.short
+  if (usage.cache_read_input_tokens > 0) return previous ?? CACHE_TTL.short
+
+  return null
+}
+
+// A pie for the share of the lifetime left, then the time left in whole minutes, rounded
+// down, so it never says more than is left. A cache lives one hour at most, so minutes are enough.
+const cachePieceOf = (held: Cache, nowMs: number): Piece => {
+  const left = held.sentAt + held.ttlMs - Math.max(nowMs, held.sentAt)
+
+  if (left <= 0) return { text: `${PIE_EMPTY} gone`, color: COLORS.full }
+
+  const share = left / held.ttlMs
+  const pie = PIES.find(step => share > step.above)?.pie ?? PIE_EMPTY
+  const color = share < CACHE_LOW ? COLORS.high : COLORS.low
+  const time = left < MINUTE ? '<1m' : `${Math.floor(left / MINUTE)}m`
+
+  return { text: `${pie} ${time}`, color }
 }
 
 // 'claude-opus-5-5-20260101' reads as 'opus-5-5'.
@@ -172,9 +220,11 @@ const folderOf = (path: string): string | null => {
   return name.length > FOLDER_MAX ? `${name.slice(0, FOLDER_MAX - 1)}…` : name
 }
 
-// The line as groups of pieces, in a fixed order: folder, user, model, effort, cost, then the gauges.
+// The line as groups of pieces, in a fixed order: folder, user, model, effort, cache, cost,
+// then the gauges.
 const groupsOf = (
   who: Identity,
+  held: Cache | null,
   snapshot: Snapshot,
   nowMs: number,
   layout: Layout,
@@ -186,6 +236,7 @@ const groupsOf = (
   if (who.user) groups.push([{ text: who.user, color: COLORS.user }])
   if (who.model) groups.push([{ text: modelNameOf(who.model), color: COLORS.model }])
   if (who.effort) groups.push([{ text: who.effort, color: COLORS.effort }])
+  if (held && layout.hasCache) groups.push([cachePieceOf(held, nowMs)])
 
   if (snapshot.costUsd !== null) {
     groups.push([{ text: `$${snapshot.costUsd.toFixed(2)}`, color: COLORS.cost, isBold: true }])
@@ -231,10 +282,11 @@ const userOf = async ($: EngineInterface): Promise<string | null> => {
   }
 }
 
-// The working folder can change during a session, for example after a cd in a command.
+// The folder the session started in. A cd in a command does not change it; /cd and a move
+// to a worktree do, so it is read again now and then.
 const locate = async ($: EngineInterface): Promise<void> => {
   try {
-    const folder = folderOf(await $.session.cwd())
+    const folder = folderOf(await $.session.root())
 
     if (folder !== null) await change($, { folder })
   } catch {
@@ -276,10 +328,11 @@ export const register: Register = on => {
       argumentHint: `[${NAMES.join(' | ')}]`,
     })
 
-    // Keeps the reset times current while no turn runs.
-    $.clock.every(MINUTE, async () => {
+    // Keeps the reset times, the cache time and the folder current while no turn runs.
+    $.clock.every(TICK, async () => {
       const time = await $.clock.now()
       await update($, now, () => time)
+      await locate($)
     })
 
     return result
@@ -313,19 +366,26 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // Each main-thread model request names the model and effort really in use.
+  // Each main-thread model request names the model and effort really in use. Its response
+  // says whether it used the prompt cache, whose lifetime counts from when it was sent.
+  // A subagent's requests use a cache of their own, so they are not counted.
   on('turn.step', async function* ($, e, next) {
-    if (e.agentId === undefined) {
-      await change($, { model: e.model, effort: e.effort === undefined ? null : String(e.effort) })
+    if (e.agentId !== undefined) return yield* next(e)
+
+    await change($, { model: e.model, effort: e.effort === undefined ? null : String(e.effort) })
+
+    const sentAt = await $.clock.now()
+    const result = yield* next(e)
+
+    if (result.usage !== null) {
+      const previous = (await read($, cache))?.ttlMs
+      const ttlMs = ttlOf(result.usage, previous)
+
+      if (ttlMs !== null) {
+        await update($, now, time => Math.max(time, sentAt))
+        await update($, cache, () => ({ sentAt, ttlMs }))
+      }
     }
-
-    return yield* next(e)
-  })
-
-  // A command can change the working folder, so it is read again after each tool call.
-  on('tool.call', async ($, e, next) => {
-    const result = await next(e)
-    await locate($)
 
     return result
   })
@@ -352,7 +412,8 @@ export const register: Register = on => {
     const who = await read($, identity)
     const nowMs = await read($, now)
     const bar = await read($, style)
-    const lines = LAYOUTS.map(layout => piecesOf(groupsOf(who, snapshot, nowMs, layout, bar)))
+    const held = await read($, cache)
+    const lines = LAYOUTS.map(layout => piecesOf(groupsOf(who, held, snapshot, nowMs, layout, bar)))
     const pieces = lines.find(line => widthOf(line) <= e.props.bodyColumns) ?? lines.at(-1) ?? []
 
     if (pieces.length === 0) {

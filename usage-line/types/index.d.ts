@@ -12,7 +12,7 @@ export type Snapshot = {
 }
 
 export type Identity = {
-  /** The last folder name of the working folder. */
+  /** The last folder name of the folder the session started in. */
   folder: string | null
   /** The part of the account's email address before the '@'. */
   user: string | null
@@ -20,11 +20,19 @@ export type Identity = {
   effort: string | null
 }
 
+/** The main thread's last request that used the prompt cache. */
+export type Cache = {
+  /** When the request was sent, in milliseconds since the epoch. */
+  sentAt: number
+  /** How long the cache keeps what it holds, counted from sentAt. */
+  ttlMs: number
+}
+
 /** How a bar is drawn. */
 export type Style = 'small' | 'block' | 'thin'
 
 declare module 'claude-code' {
   interface PluginState {
-    'usage-line': { latest: Snapshot | null; now: number; identity: Identity; style: Style }
+    'usage-line': { latest: Snapshot | null; now: number; identity: Identity; style: Style; cache: Cache | null }
   }
 }

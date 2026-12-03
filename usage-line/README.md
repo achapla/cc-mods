@@ -1,6 +1,7 @@
 # usage-line
 
-Shows the folder I work in, my session cost, my context use, and my limits in one line above the prompt.
+Shows the folder I started in, the time left in the prompt cache, my session cost, my context use,
+and my limits in one line above the prompt.
 
 ![My usage line above the prompt](../docs/screenshots/usage-line.png)
 
@@ -24,10 +25,11 @@ From left to right:
 
 | Part | Example | Meaning |
 | --- | --- | --- |
-| Folder | `cc-mods` | The last folder name of the working folder. It changes when a command moves to another folder. A name longer than 20 characters is cut |
+| Folder | `cc-mods` | The last folder name of the folder the session started in. A `cd` in a command does not change it; `/cd` and a move to a worktree do. A name longer than 20 characters is cut |
 | User | `alex` | The part of my account email before the `@` |
 | Model | `opus-5-5` | The model in use |
 | Effort | `medium` | The effort level in use |
+| Cache | `◕ 42m` | Time left before the prompt cache expires. Shown after the first model request |
 | Cost | `$0.80` | The cost of this session |
 | Context | `□□□□□□□□□□ 8%` | How full the context window is |
 | 5-hour limit | `■■■■■■□□□□ 65% 1.1× 2h 7m` | Percent used, pace, and time until the reset |
@@ -37,7 +39,8 @@ A part is left out when Claude Code does not give its value. For example, there 
 bars when the account has no limit windows.
 
 When the terminal is narrow, the line gets shorter: first the bars get shorter, then the pace
-and the reset times go away, and last the bars go away and only the percents stay.
+goes away, then the reset times and the cache time go away, and last the bars go away and only
+the percents stay.
 
 ## Pace
 
@@ -52,6 +55,23 @@ When the pace is above `1.2×`, the line also says how long it takes until the l
 for example `full in 1h 20m`.
 
 No pace is shown in the first tenth of a window, because the number means little that early.
+
+## Cache time
+
+The prompt cache keeps the start of the conversation for 5 minutes or 1 hour after each model
+request. While it is alive, the next prompt costs less and is faster. After it expires, the
+next prompt sends the whole conversation again at full price.
+
+- The time counts from when the last request was sent. Every new request starts it again.
+- A request that wrote to the cache gives the lifetime: 1 hour or 5 minutes. A request that
+  only read the cache keeps the lifetime of the last write.
+- The pie empties as the time runs out: `●` more than 3/4 of the lifetime left, `◕` more than
+  half, `◑` more than 1/4, `◔` less, and a red `○ gone` after it expires.
+- It is green, and orange in the last fifth of its lifetime.
+- Only the main conversation counts. A subagent has a cache of its own.
+- It can be a little wrong in a safe way: a background summary can renew the cache without the
+  line seeing it, so the line may say `○ gone` too early, but never too late. `/model` and
+  `/compact` throw the cache away, and the line does not see that either.
 
 ## Colors
 

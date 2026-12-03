@@ -73,8 +73,9 @@ promise.
 
 ## usage-line
 
-One line above the prompt. It shows my account name, the model, the effort level, the cost of
-the session, and a bar for the context window and for each limit window.
+One line above the prompt. It shows the folder I started in, my account name, the model, the
+effort level, the time left in the prompt cache, the cost of the session, and a bar for the
+context window and for each limit window.
 
 Each limit bar also shows a pace number. At `1.0×` I reach the limit exactly when the window
 resets. Above that I am using the limit too fast, and the bar changes color.

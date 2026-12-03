@@ -247,12 +247,19 @@ test('uses the saved style when a session starts', async ($, on) => {
   expect(await lineOf($, 120)).toBe('opus-5-5 · $0.00 · ███░░░░░░░ 38%')
 })
 
-const startIn = async ($: Engine, on: Parameters<Parameters<typeof test>[1]>[1], cwd: string) => {
-  const place = { cwd }
-  mock.clock(on, { now: NOW })
+type On = Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[1]
+
+const startIn = async ($: Engine, on: On, root: string) => {
+  const place = { root, cwd: root, usage: null as Usage | null }
+  const clock = mock.clock(on, { now: NOW })
   mock.env(on, {})
   mock.store(on, {})
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
+  on('session.root', () => ({ value: place.root }))
+  on('command.register', (_$, e) => ({ value: { command: e.name } }))
+  on('turn.step', async function* () {
+    return { turnId: 't1', index: 0, answer: 'ok', toolUses: [], stopReason: 'end_turn', usage: place.usage }
+  })
   on('session.cwd', () => ({ value: place.cwd }))
   on('tool.call', () => ({ result: 'done' }))
   on('session.usage', () => ({
@@ -261,12 +268,12 @@ const startIn = async ($: Engine, on: Parameters<Parameters<typeof test>[1]>[1],
   on('session.model', () => ({ value: 'claude-opus-5-5' }))
   on('settings.read', () => ({ value: {} }))
 
-  await $.session.start({ cwd, surface: 'terminal', isInteractive: true })
+  await $.session.start({ cwd: root, surface: 'terminal', isInteractive: true })
 
-  return place
+  return { place, clock }
 }
 
-test('shows the last folder name of the working folder first, in its own color', async ($, on) => {
+test('shows the last folder name of the start folder first, in its own color', async ($, on) => {
   await startIn($, on, 'E:\\Work\\cc-mods')
 
   expect(await lineOf($, 120)).toBe('cc-mods · opus-5-5 · $0.00')
@@ -277,12 +284,12 @@ test('shows the last folder name of the working folder first, in its own color',
 })
 
 test('reads a Unix path, a path that ends with a slash, and a drive root', async ($, on) => {
-  const place = await startIn($, on, '/home/sam/project/')
+  const { place, clock } = await startIn($, on, '/home/sam/project/')
 
   expect(await lineOf($, 120)).toBe('project · opus-5-5 · $0.00')
 
-  place.cwd = 'E:\\'
-  await $.tool.call({ tool: 'Bash', input: { command: 'cd E:\\' } })
+  place.root = 'E:\\'
+  await clock.advance(15_000)
 
   expect(await lineOf($, 120)).toBe('E: · opus-5-5 · $0.00')
 })
@@ -293,11 +300,143 @@ test('cuts a long folder name', async ($, on) => {
   expect(await lineOf($, 120)).toBe('a-very-long-folder-… · opus-5-5 · $0.00')
 })
 
-test('shows the new folder after a tool call changes the working folder', async ($, on) => {
-  const place = await startIn($, on, 'E:\\Work\\cc-mods')
+test('keeps the start folder when a command moves to another folder', async ($, on) => {
+  const { place, clock } = await startIn($, on, 'E:\\Work\\cc-mods')
 
   place.cwd = 'E:\\Work\\cc-mods\\usage-line'
-  await $.tool.call({ tool: 'Bash', input: { command: 'cd usage-line' } })
+  await $.tool.call({ tool: 'Bash', command: 'cd usage-line' })
+  await clock.advance(15_000)
 
-  expect(await lineOf($, 120)).toBe('usage-line · opus-5-5 · $0.00')
+  expect(await lineOf($, 120)).toBe('cc-mods · opus-5-5 · $0.00')
+})
+
+test('shows the new folder after /cd moves the session', async ($, on) => {
+  const { place, clock } = await startIn($, on, 'E:\\Work\\cc-mods')
+
+  place.root = 'E:\\Work\\other'
+  await clock.advance(15_000)
+
+  expect(await lineOf($, 120)).toBe('other · opus-5-5 · $0.00')
+})
+
+type Usage = ReturnType<typeof usageOf>
+
+const usageOf = (cache: { read?: number; write5m?: number; write1h?: number; unnamed?: number }) => {
+  const named = cache.write5m !== undefined || cache.write1h !== undefined
+
+  return {
+    input_tokens: 10,
+    output_tokens: 20,
+    cache_read_input_tokens: cache.read ?? 0,
+    cache_creation_input_tokens:
+      (cache.write5m ?? 0) + (cache.write1h ?? 0) + (cache.unnamed ?? 0),
+    ...(named
+      ? { ephemeral_5m_input_tokens: cache.write5m ?? 0, ephemeral_1h_input_tokens: cache.write1h ?? 0 }
+      : {}),
+    model: 'claude-opus-5-5',
+  }
+}
+
+// One model request of the main thread, or of a subagent, that the API answers with usage.
+const stepWith = async (
+  $: Engine,
+  place: { usage: Usage | null },
+  usage: Usage | null,
+  agentId?: string,
+) => {
+  place.usage = usage
+
+  const stream = $.turn.step({
+    turnId: 't1',
+    index: 0,
+    model: 'claude-opus-5-5',
+    messageCount: 1,
+    ...(agentId === undefined ? {} : { agentId }),
+  })
+
+  for await (const _ of stream) {
+    // The test's step sends no chunks.
+  }
+
+  return stream.result
+}
+
+test('counts down a one-hour cache from when the request was sent', async ($, on) => {
+  const { place, clock } = await startIn($, on, 'E:\\Work\\cc-mods')
+
+  await stepWith($, place, usageOf({ write1h: 5000 }))
+  expect(await lineOf($, 120)).toBe('cc-mods · opus-5-5 · ● 60m · $0.00')
+
+  await clock.advance(15 * 60_000)
+  expect(await lineOf($, 120)).toBe('cc-mods · opus-5-5 · ◕ 45m · $0.00')
+
+  await clock.advance(15 * 60_000)
+  expect(await lineOf($, 120)).toBe('cc-mods · opus-5-5 · ◑ 30m · $0.00')
+
+  await clock.advance(20 * 60_000)
+  expect(await lineOf($, 120)).toBe('cc-mods · opus-5-5 · ◔ 10m · $0.00')
+
+  const ui = await $.ui.mount({ ...bandOf(120), surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: '◔ 10m' }))?.props.color).toBe(COLORS.high)
+  await ui.unmount()
+
+  await clock.advance(10 * 60_000)
+  expect(await lineOf($, 120)).toBe('cc-mods · opus-5-5 · ○ gone · $0.00')
+
+  const gone = await $.ui.mount({ ...bandOf(120), surface: 'terminal' })
+  expect((await gone.find({ type: 'Text', text: '○ gone' }))?.props.color).toBe(COLORS.full)
+  await gone.unmount()
+})
+
+test('a five-minute cache shows less than a minute at the end', async ($, on) => {
+  const { place, clock } = await startIn($, on, 'E:\\Work\\cc-mods')
+
+  await stepWith($, place, usageOf({ write5m: 5000 }))
+  expect(await lineOf($, 120)).toBe('cc-mods · opus-5-5 · ● 5m · $0.00')
+
+  const ui = await $.ui.mount({ ...bandOf(120), surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: '● 5m' }))?.props.color).toBe(COLORS.low)
+  await ui.unmount()
+
+  await clock.advance(4 * 60_000 + 30_000)
+  expect(await lineOf($, 120)).toBe('cc-mods · opus-5-5 · ◔ <1m · $0.00')
+})
+
+test('a request that only reads the cache renews it with the last lifetime', async ($, on) => {
+  const { place, clock } = await startIn($, on, 'E:\\Work\\cc-mods')
+
+  await stepWith($, place, usageOf({ write1h: 5000 }))
+  await clock.advance(40 * 60_000)
+  await stepWith($, place, usageOf({ read: 5000 }))
+
+  expect(await lineOf($, 120)).toBe('cc-mods · opus-5-5 · ● 60m · $0.00')
+})
+
+test('a write with no named lifetime counts as five minutes', async ($, on) => {
+  const { place } = await startIn($, on, 'E:\\Work\\cc-mods')
+
+  await stepWith($, place, usageOf({ unnamed: 5000 }))
+
+  expect(await lineOf($, 120)).toBe('cc-mods · opus-5-5 · ● 5m · $0.00')
+})
+
+test('a subagent request, a failed request, or one with no cache changes nothing', async ($, on) => {
+  const { place, clock } = await startIn($, on, 'E:\\Work\\cc-mods')
+
+  await stepWith($, place, usageOf({ write1h: 5000 }), 'agent-1')
+  await stepWith($, place, null)
+  await stepWith($, place, usageOf({}))
+  expect(await lineOf($, 120)).toBe('cc-mods · opus-5-5 · $0.00')
+
+  await stepWith($, place, usageOf({ write5m: 5000 }))
+  await clock.advance(60_000)
+  await stepWith($, place, usageOf({}))
+  expect(await lineOf($, 120)).toBe('cc-mods · opus-5-5 · ● 4m · $0.00')
+})
+
+test('leaves out the cache time when the terminal is narrow', async ($, on) => {
+  const { place } = await startIn($, on, 'E:\\Work\\cc-mods')
+  await stepWith($, place, usageOf({ write1h: 5000 }))
+
+  expect(await lineOf($, 30)).toBe('cc-mods · opus-5-5 · $0.00')
 })
