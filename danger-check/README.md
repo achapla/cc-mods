@@ -45,7 +45,7 @@ For some commands the dialog also shows what I would lose:
 | Deleting folders | `rm -rf`, `Remove-Item -Recurse`, `rd /s`, `find -delete` |
 | Losing uncommitted work | `git reset --hard`, `git checkout .`, `git checkout -f`, `git restore`, `git clean -f` |
 | Changing the remote | `git push --force`, `git push --delete`, `git push origin :branch` |
-| Losing history | `git branch -D`, `git stash drop`, `git stash clear`, `git filter-branch` |
+| Losing history | `git stash drop`, `git stash clear`, `git filter-branch` |
 | Docker data | `docker system prune`, `docker volume rm`, `docker compose down -v` |
 | Disks | `dd`, `mkfs`, `format`, `diskpart`, `Clear-Disk` |
 | The computer | `shutdown`, `reboot`, `Restart-Computer` |

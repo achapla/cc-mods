@@ -127,10 +127,6 @@ const gitOf = (words: string[]): Finding | null => {
       return !has(args, '--staged') && !hasShort(args, 'S') || has(args, '--worktree') || hasShort(args, 'W')
         ? { why: 'discards uncommitted changes in files', preview: UNCOMMITTED }
         : null
-    case 'branch':
-      return hasShort(args, 'D') || (has(args, '--delete') && has(args, '--force'))
-        ? { why: 'deletes a branch, also when it is not merged' }
-        : null
     case 'stash':
       return args[0] === 'drop' || args[0] === 'clear'
         ? {
