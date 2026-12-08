@@ -1,8 +1,9 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, SessionUsage, TurnStepResult } from 'claude-code'
 
-import type { Cache, Identity, Limit, Snapshot, Style } from '../types'
+import type { Cache, Identity, Limit, Part, Snapshot, Style } from '../types'
 import { COLORS } from './colors'
+import { hiddenOf, PARTS, partOf } from './parts'
 import { DEFAULT_STYLE, NAMES, STYLES, styleOf } from './styles'
 
 const NO_IDENTITY: Identity = { folder: null, user: null, model: null, effort: null }
@@ -12,9 +13,13 @@ const now = atom({ plugin: 'usage-line', key: 'now' } as const, 0)
 const identity = atom({ plugin: 'usage-line', key: 'identity' } as const, NO_IDENTITY)
 const style = atom({ plugin: 'usage-line', key: 'style' } as const, DEFAULT_STYLE)
 const cache = atom({ plugin: 'usage-line', key: 'cache' } as const, null)
+const hidden = atom({ plugin: 'usage-line', key: 'hidden' } as const, [] as Part[])
 
 // The store key of the style the person chose with /usage-style.
 const STYLE_KEY = 'style'
+
+// The store key of the parts the person hid with /usage-show.
+const HIDDEN_KEY = 'hidden'
 
 const ORDER = ['five_hour', 'seven_day', 'spend_limit']
 const SEPARATOR = ' · '
@@ -220,6 +225,26 @@ const folderOf = (path: string): string | null => {
   return name.length > FOLDER_MAX ? `${name.slice(0, FOLDER_MAX - 1)}…` : name
 }
 
+// The same values with every hidden part taken out, so the line leaves it out.
+const visibleOf = (who: Identity, held: Cache | null, snapshot: Snapshot, off: Part[]) => {
+  const keep = <T,>(part: Part, value: T): T | null => (off.includes(part) ? null : value)
+
+  return {
+    who: {
+      folder: keep('folder', who.folder),
+      user: keep('user', who.user),
+      model: keep('model', who.model),
+      effort: keep('effort', who.effort),
+    },
+    held: keep('cache', held),
+    snapshot: {
+      costUsd: keep('cost', snapshot.costUsd),
+      contextPercent: keep('context', snapshot.contextPercent),
+      limits: off.includes('limits') ? [] : snapshot.limits,
+    },
+  }
+}
+
 // The line as groups of pieces, in a fixed order: folder, user, model, effort, cache, cost,
 // then the gauges.
 const groupsOf = (
@@ -312,6 +337,16 @@ const record = async ($: EngineInterface, figures: Figures): Promise<void> => {
   await update($, latest, () => snapshotOf(figures))
 }
 
+// The saved settings are shared by all sessions, so a change made in another session is
+// picked up here.
+const load = async ($: EngineInterface): Promise<void> => {
+  const savedStyle = styleOf(await $.store.get(STYLE_KEY))
+  const savedHidden = hiddenOf(await $.store.get(HIDDEN_KEY))
+
+  if (savedStyle !== null) await update($, style, () => savedStyle)
+  await update($, hidden, () => savedHidden)
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const result = await next(e)
@@ -319,8 +354,7 @@ export const register: Register = on => {
     await identify($)
     await locate($)
 
-    const saved = styleOf(await $.store.get(STYLE_KEY))
-    if (saved !== null) await update($, style, () => saved)
+    await load($)
 
     await $.command.register({
       name: 'usage-style',
@@ -328,11 +362,19 @@ export const register: Register = on => {
       argumentHint: `[${NAMES.join(' | ')}]`,
     })
 
-    // Keeps the reset times, the cache time and the folder current while no turn runs.
+    await $.command.register({
+      name: 'usage-show',
+      description: 'Show or hide parts of the usage line',
+      argumentHint: '[part] [on | off]',
+    })
+
+    // Keeps the reset times, the cache time, the folder and the saved settings current
+    // while no turn runs.
     $.clock.every(TICK, async () => {
       const time = await $.clock.now()
       await update($, now, () => time)
       await locate($)
+      await load($)
     })
 
     return result
@@ -358,6 +400,31 @@ export const register: Register = on => {
     await update($, style, () => chosen)
 
     return { text: `The bars now use the "${chosen}" style.` }
+  })
+
+  on('command.run', { command: 'usage-show' }, async ($, e) => {
+    // Read from the store, so a change made in another session is not written over.
+    const off = hiddenOf(await $.store.get(HIDDEN_KEY))
+    const words = e.args.trim().toLowerCase().split(/\s+/).filter(word => word !== '')
+    const [name, state] = words
+    const part = partOf(name)
+
+    if (part === null || (state !== 'on' && state !== 'off') || words.length > 2) {
+      const list = PARTS.map(each => `  ${each.padEnd(8)}${off.includes(each) ? 'off' : 'on'}`)
+      const problem = words.length === 0 ? [] : [`"${words.join(' ')}" is not a part and on or off.`, '']
+
+      return {
+        text: [...problem, 'The parts of the line:', ...list, '', 'Type /usage-show <part> on or off to change one.'].join('\n'),
+      }
+    }
+
+    const others = off.filter(each => each !== part)
+    const chosen = hiddenOf(state === 'off' ? [...others, part] : others)
+
+    await $.store.set(HIDDEN_KEY, chosen)
+    await update($, hidden, () => chosen)
+
+    return { text: `The "${part}" part is now ${state}, in all projects.` }
   })
 
   on('session.measure', async ($, e, next) => {
@@ -413,7 +480,10 @@ export const register: Register = on => {
     const nowMs = await read($, now)
     const bar = await read($, style)
     const held = await read($, cache)
-    const lines = LAYOUTS.map(layout => piecesOf(groupsOf(who, held, snapshot, nowMs, layout, bar)))
+    const shown = visibleOf(who, held, snapshot, await read($, hidden))
+    const lines = LAYOUTS.map(layout =>
+      piecesOf(groupsOf(shown.who, shown.held, shown.snapshot, nowMs, layout, bar)),
+    )
     const pieces = lines.find(line => widthOf(line) <= e.props.bodyColumns) ?? lines.at(-1) ?? []
 
     if (pieces.length === 0) {

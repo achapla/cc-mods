@@ -31,8 +31,18 @@ export type Cache = {
 /** How a bar is drawn. */
 export type Style = 'small' | 'block' | 'thin'
 
+/** A part of the line that can be hidden. */
+export type Part = 'folder' | 'user' | 'model' | 'effort' | 'cache' | 'cost' | 'context' | 'limits'
+
 declare module 'claude-code' {
   interface PluginState {
-    'usage-line': { latest: Snapshot | null; now: number; identity: Identity; style: Style; cache: Cache | null }
+    'usage-line': {
+      latest: Snapshot | null
+      now: number
+      identity: Identity
+      style: Style
+      cache: Cache | null
+      hidden: Part[]
+    }
   }
 }

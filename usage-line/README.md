@@ -42,6 +42,19 @@ When the terminal is narrow, the line gets shorter: first the bars get shorter, 
 goes away, then the reset times and the cache time go away, and last the bars go away and only
 the percents stay.
 
+## Show or hide parts
+
+| Command | What it does |
+| --- | --- |
+| `/usage-show` | Lists the parts and says which are on |
+| `/usage-show user off` | Hides one part |
+| `/usage-show user on` | Shows it again |
+
+The parts are `folder`, `user`, `model`, `effort`, `cache`, `cost`, `context` and `limits`.
+
+The setting is the same for all projects and is kept between sessions. Other open sessions pick
+up the change within 15 seconds.
+
 ## Pace
 
 Pace is the percent of the limit I used, divided by the percent of the window's time that has
@@ -93,7 +106,7 @@ The colors are the ones I like on my dark terminal. To change one, edit `hooks/c
 | `/usage-style block` | `████░░░░░░` |
 | `/usage-style thin` | `━━━━──────` |
 
-The chosen style is kept between sessions.
+The chosen style is kept between sessions. Other open sessions pick it up within 15 seconds.
 
 ## Check and test
 

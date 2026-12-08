@@ -250,10 +250,16 @@ test('uses the saved style when a session starts', async ($, on) => {
 type On = Parameters<Extract<Parameters<typeof test>[1], (...args: never[]) => unknown>>[1]
 
 const startIn = async ($: Engine, on: On, root: string) => {
-  const place = { root, cwd: root, usage: null as Usage | null }
+  const place = { root, cwd: root, usage: null as Usage | null, saved: {} as Record<string, unknown> }
   const clock = mock.clock(on, { now: NOW })
   mock.env(on, {})
-  mock.store(on, {})
+  // A store the test can change, as another session would.
+  on('store.get', (_$, e) => ({ value: place.saved[e.key] }))
+  on('store.set', (_$, e) => {
+    place.saved[e.key] = e.value
+
+    return { value: undefined }
+  })
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
   on('session.root', () => ({ value: place.root }))
   on('command.register', (_$, e) => ({ value: { command: e.name } }))
@@ -439,4 +445,51 @@ test('leaves out the cache time when the terminal is narrow', async ($, on) => {
   await stepWith($, place, usageOf({ write1h: 5000 }))
 
   expect(await lineOf($, 30)).toBe('cc-mods · opus-5-5 · $0.00')
+})
+
+const showCommand = async ($: Engine, args: string) => {
+  const ran = await $.command.run({
+    command: 'usage-show',
+    args,
+    origin: { kind: 'composer' },
+    presentation: { isFullscreen: false, columns: 120 },
+  })
+
+  return ran.text ?? ''
+}
+
+test('/usage-show hides a part, saves it, and shows it again', async ($, on) => {
+  const { place } = await startIn($, on, 'E:\\Work\\cc-mods')
+
+  expect(await showCommand($, 'model off')).toContain('"model" part is now off')
+  expect(await lineOf($, 120)).toBe('cc-mods · $0.00')
+
+  await showCommand($, 'COST OFF')
+  expect(await lineOf($, 120)).toBe('cc-mods')
+  expect(place.saved.hidden).toEqual(['model', 'cost'])
+
+  await showCommand($, 'model on')
+  expect(await lineOf($, 120)).toBe('cc-mods · opus-5-5')
+})
+
+test('/usage-show with no part, or a wrong one, lists the parts and changes nothing', async ($, on) => {
+  const { place } = await startIn($, on, 'E:\\Work\\cc-mods')
+
+  expect(await showCommand($, '')).toContain('user    on')
+  expect(await showCommand($, 'name off')).toContain('"name off" is not a part')
+  expect(await showCommand($, 'user')).toContain('"user" is not a part')
+  expect(place.saved.hidden).toBeUndefined()
+  expect(await lineOf($, 120)).toBe('cc-mods · opus-5-5 · $0.00')
+})
+
+test('an open session picks up a change made in another session', async ($, on) => {
+  const { place, clock } = await startIn($, on, 'E:\\Work\\cc-mods')
+
+  place.saved.hidden = ['folder']
+  await clock.advance(15_000)
+  expect(await lineOf($, 120)).toBe('opus-5-5 · $0.00')
+
+  place.saved.hidden = []
+  await clock.advance(15_000)
+  expect(await lineOf($, 120)).toBe('cc-mods · opus-5-5 · $0.00')
 })

@@ -81,7 +81,7 @@ context window and for each limit window.
 Each limit bar also shows a pace number. At `1.0×` I reach the limit exactly when the window
 resets. Above that I am using the limit too fast, and the bar changes color.
 
-I type `/usage-style` to choose how the bars are drawn.
+I type `/usage-style` to choose how the bars are drawn, and `/usage-show` to hide parts of the line.
 
 [More about usage-line](usage-line)
 
