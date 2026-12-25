@@ -79,9 +79,10 @@ export const timeOf = (ms: number): string => {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`
 }
 
-// The command that opens the session again. It works in PowerShell and in Git Bash.
+// The command that opens the session again. `dc` is my PowerShell function that runs `claude`
+// with my flags, so the command works only in PowerShell.
 export const resumeOf = (record: SessionRecord): string =>
-  `cd '${record.cwd.replaceAll("'", "''")}'; claude --resume ${record.id}`
+  `cd '${record.cwd.replaceAll("'", "''")}'; dc --resume ${record.id}`
 
 // The open sessions, the newest first.
 export const openOf = (records: readonly SessionRecord[]): SessionRecord[] =>

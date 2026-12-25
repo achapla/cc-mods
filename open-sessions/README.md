@@ -42,6 +42,9 @@ write the same file.
 The list also shows sessions that still run in another window. It cannot tell them apart from
 lost ones.
 
+The command uses `dc`, my PowerShell function that runs `claude` with my own flags. If you do not
+have a `dc`, type `claude` in its place.
+
 When I open a lost session again and close it in the normal way, it leaves the list.
 
 `/open-sessions` also deletes the files of closed sessions, so the folder stays small.

@@ -151,7 +151,7 @@ test('lists the other open sessions with the command to open them, and deletes c
   expect(text).toContain('1 other session did not close.')
   expect(text).toContain('E:\\Work\\b')
   expect(text).toContain('last prompt: "add the tests"')
-  expect(text).toContain("cd 'E:\\Work\\b'; claude --resume cccc-3333")
+  expect(text).toContain("cd 'E:\\Work\\b'; dc --resume cccc-3333")
   expect(text).toContain('E:\\Work\\a   (this session)')
   expect(text).not.toContain('E:\\Work\\c')
 
@@ -188,6 +188,6 @@ test('the helpers read requests, cut prompts and quote paths', () => {
   expect(promptLineOf('x'.repeat(200))).toHaveLength(80)
   expect(recordOf('not json')).toBeNull()
   expect(recordOf('{"id":"a"}')).toBeNull()
-  expect(resumeOf(other('id-1', "E:\\it's"))).toBe("cd 'E:\\it''s'; claude --resume id-1")
+  expect(resumeOf(other('id-1', "E:\\it's"))).toBe("cd 'E:\\it''s'; dc --resume id-1")
   expect(listOf([], null)).toContain('No other session is open')
 })
