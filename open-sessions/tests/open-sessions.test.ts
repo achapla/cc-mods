@@ -2,6 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
+import { COLORS, linesOf } from '../hooks/colors'
 import { listOf, promptLineOf, recordOf, requestOf, resumeOf } from '../hooks/sessions'
 import type { SessionRecord } from '../hooks/sessions'
 
@@ -190,4 +191,33 @@ test('the helpers read requests, cut prompts and quote paths', () => {
   expect(recordOf('{"id":"a"}')).toBeNull()
   expect(resumeOf(other('id-1', "E:\\it's"))).toBe("cd 'E:\\it''s'; dc --resume id-1")
   expect(listOf([], null)).toContain('No other session is open')
+})
+
+const drawn = ($: Engine, text: string) =>
+  $.ui.mount({
+    plugin: 'open-sessions',
+    component: 'CommandOutput',
+    requestId: 'row',
+    props: { command: 'open-sessions', args: '', text, isErrored: false },
+    surface: 'terminal',
+  })
+
+test('draws the list with colors and keeps the words', async ($, on) => {
+  const { put } = world(on)
+
+  put(other('cccc-3333', 'E:\\Work\\b', { lastPrompt: 'add the tests' }))
+  await start($)
+
+  const text = await run($, '')
+  const ui = await drawn($, text)
+
+  expect((await ui.findAll({ type: 'Text', text: 'E:\\Work\\a   (this session)' })).at(-1)?.props.color).toBe(COLORS.good)
+  await ui.unmount()
+
+  const pieces = linesOf(text).flat()
+
+  expect(pieces).toContainEqual({ text: 'E:\\Work\\b', isBold: true })
+  expect(pieces).toContainEqual({ text: 'last prompt: "add the tests"' })
+  expect(pieces).toContainEqual({ text: "  cd 'E:\\Work\\b'; dc --resume cccc-3333", color: COLORS.command })
+  expect(linesOf(text).map(line => line.map(piece => piece.text).join('').trimEnd()).join('\n')).toBe(text)
 })

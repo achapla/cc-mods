@@ -48,3 +48,13 @@ have a `dc`, type `claude` in its place.
 When I open a lost session again and close it in the normal way, it leaves the list.
 
 `/open-sessions` also deletes the files of closed sessions, so the folder stays small.
+
+## Colors
+
+| Color | Meaning |
+| --- | --- |
+| Green | This session, or a command that worked |
+| Yellow | How many other sessions did not close |
+| Blue | The command to copy |
+
+The exact colors follow the Claude Code theme. To change them, edit `hooks/colors.ts`.

@@ -1,5 +1,6 @@
 import type { EngineInterface, Register } from 'claude-code'
 
+import { linesOf } from './colors'
 import { FILE_NAME, USAGE, fileOf, forgetOf, listOf, promptLineOf, recordOf, requestOf, textOf } from './sessions'
 import type { SessionRecord } from './sessions'
 
@@ -198,5 +199,30 @@ export const register: Register = on => {
       case 'help':
         return { text: `${request.problem}\n\n${USAGE}` }
     }
+  })
+
+  // Draws the answer with colors. The saved text has no colors, so Claude reads the plain words.
+  on('ui.render', { component: 'CommandOutput' }, async ($, e, next) => {
+    if (e.props.command !== 'open-sessions' || e.props.isErrored) return next(e)
+
+    const { Box, Text } = $.ui.resolve(e)
+
+    return (
+      <Box flexDirection="column" paddingLeft={2}>
+        {linesOf(e.props.text).map(pieces => (
+          <Text>
+            {pieces.map(piece => (
+              <Text
+                {...(piece.color === undefined ? {} : { color: piece.color })}
+                {...(piece.isBold ? { bold: true } : {})}
+                {...(piece.isDim ? { dimColor: true } : {})}
+              >
+                {piece.text}
+              </Text>
+            ))}
+          </Text>
+        ))}
+      </Box>
+    )
   })
 }
