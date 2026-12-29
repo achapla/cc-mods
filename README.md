@@ -22,6 +22,7 @@ works alone, so take only what you like.
 | [pnpm-only](pnpm-only) | I use only `pnpm`, so `npm` and `npx` are blocked |
 | [prompt-snippets](prompt-snippets) | I type the same instructions often, so `;plan` writes them for me |
 | [done-sound](done-sound) | I look away during long turns, so a sound tells me when Claude is done or waits for me |
+| [todo-sessions](todo-sessions) | I park a session for later with a note, so I can close the window and not forget the work |
 | [argue](argue) | Claude often adds more than I asked for, so I ask a side chat what is not needed |
 | [mod-lab](mod-lab) | I use it to learn what a mod can do, and to try the mod API |
 
@@ -29,7 +30,8 @@ works alone, so take only what you like.
 
 My honest guess:
 
-- **Useful to most people**: `usage-line`, `danger-check`, `prompt-snippets`, `argue`.
+- **Useful to most people**: `usage-line`, `danger-check`, `prompt-snippets`, `argue`,
+  `todo-sessions`.
 - **Only if you have the same rule as I do**: `pnpm-only`, `no-new-branch`, `no-process-kill`.
   If you use npm, or you like Claude to create branches, these will only be in your way.
 - **A matter of taste**: `done-sound`. The sounds are the ones I find funny.
@@ -138,6 +140,14 @@ waits for my answer. With `/sounds` I choose the sounds of each moment.
 ![The /sounds command](docs/screenshots/done-sound.png)
 
 [More about done-sound](done-sound)
+
+## todo-sessions
+
+I type `/todo-sessions add finish the login test` to park a session for later. Then I can close
+the window. `/todo-sessions` shows every parked session with its note and the command to open it
+again. A session stays on the list until I type `/todo-sessions done`.
+
+[More about todo-sessions](todo-sessions)
 
 ## argue
 

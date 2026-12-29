@@ -1,0 +1,6 @@
+{
+  "name": "todo-sessions",
+  "version": "0.1.0",
+  "description": "Keeps a list of the sessions you parked for later, each with a note on what to do next and the command to open it again.",
+  "author": { "name": "Anand Chapla", "email": "anand.chapla@yahoo.com" }
+}

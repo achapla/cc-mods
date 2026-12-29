@@ -49,6 +49,11 @@
       "description": "Replaces short names such as ;plan in your prompt with longer texts that you saved."
     },
     {
+      "name": "todo-sessions",
+      "source": "./todo-sessions",
+      "description": "Keeps a list of the sessions you parked for later, each with a note on what to do next and the command to open it again."
+    },
+    {
       "name": "usage-line",
       "source": "./usage-line",
       "description": "Shows live session cost, context use, and the 5-hour and weekly limits in one line above the prompt."
